@@ -22,7 +22,7 @@ enum NotesStore {
     @MainActor
     static func seedIfNeeded(container: ModelContainer) {
         let key = "FakeCover.didSeedSampleNotes"
-        let defaults = UserDefaults.standard
+        let defaults = TriggerStore.sharedDefaults
         guard !defaults.bool(forKey: key) else { return }
         let context = container.mainContext
         let existing = (try? context.fetchCount(FetchDescriptor<NoteItem>())) ?? 0
