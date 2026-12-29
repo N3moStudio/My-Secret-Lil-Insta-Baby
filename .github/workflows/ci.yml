@@ -56,21 +56,26 @@ jobs:
           ARCHS="$(lipo -archs "$DYLIB")"
           echo "Architectures: $ARCHS"
           echo "$ARCHS" | grep -qw arm64
-          echo "--- Linked libraries ---"
-          otool -L "$DYLIB"
-          # The first line of otool -L is the dylib's own install name
-          # (/Library/MobileSubstrate/DynamicLibraries/FakeCover.dylib), which
-          # contains "Substrate" only because that is Theos's default install
-          # path. Check the real dependencies, not the install name.
-          DEPS="$(otool -L "$DYLIB" | tail -n +2)"
-          if echo "$DEPS" | grep -qiE 'substrate|ellekit'; then
-            echo "::error::FakeCover.dylib depends on a jailbreak hooking library; the sideloaded dylib must be self-contained."
-            exit 1
-          fi
           echo "--- Install name ---"
           otool -D "$DYLIB"
-          if otool -D "$DYLIB" | grep -q '/var/jb'; then
+          OWN="$(otool -D "$DYLIB" | grep -v ':$' | head -n 1 | awk '{print $1}')"
+          if [ -z "$OWN" ]; then
+            echo "::error::Could not read the install name of $DYLIB."
+            exit 1
+          fi
+          if printf '%s\n' "$OWN" | grep -q '/var/jb'; then
             echo "::error::FakeCover.dylib has a rootless (/var/jb) install name; it must be a plain sideload-injected dylib."
+            exit 1
+          fi
+          echo "--- Linked libraries ---"
+          otool -L "$DYLIB"
+          # otool -L prints a "<path>:" header line first, then the dylib's own
+          # install name (Theos defaults to /Library/MobileSubstrate/...), then
+          # the real dependencies. Drop the header and the own install name so
+          # the check looks at real dependencies only.
+          DEPS="$(otool -L "$DYLIB" | grep -v ':$' | grep -vF "$OWN" || true)"
+          if printf '%s\n' "$DEPS" | grep -qiE 'substrate|ellekit'; then
+            echo "::error::FakeCover.dylib depends on a jailbreak hooking library; the sideloaded dylib must be self-contained."
             exit 1
           fi
           echo "--- Package output ---"
