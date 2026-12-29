@@ -16,7 +16,7 @@ extension FoldersSettingsView {
                 .padding(.top, 4)
 
             VStack(alignment: .leading, spacing: 0) {
-                settingHeader("Unlock phrase", "Type this in a note to unlock")
+                settingHeader("Unlock phrase", "Type this in a note to unlock · 3+ characters")
                 SecureField("Unlock phrase", text: $phraseDraft)
                     .font(.notesBody)
                     .textInputAutocapitalization(.never)
