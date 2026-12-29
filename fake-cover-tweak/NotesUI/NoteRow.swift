@@ -9,7 +9,10 @@ struct NoteRow: View {
     private var snippet: String {
         let body = note.bodyText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !body.isEmpty { return body.replacingOccurrences(of: "\n", with: " ") }
-        if !note.checklist.isEmpty { return note.checklist.map(\.text).joined(separator: " · ") }
+        let items = note.checklist
+            .map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        if !items.isEmpty { return items.joined(separator: " · ") }
         return "No additional text"
     }
 
