@@ -2,30 +2,31 @@ name: FakeNotesHost
 options:
   bundleIdPrefix: com.n3mostudio.fakecover
   deploymentTarget:
-    iOS: "15.0"
+    iOS: "17.0"
   createIntermediateGroups: true
   generateEmptyDirectories: false
 settings:
   base:
-    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     TARGETED_DEVICE_FAMILY: "1"
     SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
 targets:
   FakeNotesHost:
     type: application
     platform: iOS
     sources:
       - path: FakeNotesHost
-      - path: ../fake-cover-tweak/FakeNotesViewController.h
-      - path: ../fake-cover-tweak/FakeNotesViewController.m
+      - path: ../fake-cover-tweak/NotesUI
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.n3mostudio.fakecover.host
         PRODUCT_NAME: FakeNotesHost
         INFOPLIST_FILE: FakeNotesHost/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        MARKETING_VERSION: "1.0"
+        MARKETING_VERSION: "2.0"
         CURRENT_PROJECT_VERSION: "1"
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
   FakeNotesHostUITests:
     type: bundle.ui-testing
     platform: iOS
