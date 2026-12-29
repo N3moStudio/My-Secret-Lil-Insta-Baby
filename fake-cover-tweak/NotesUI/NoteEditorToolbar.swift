@@ -100,8 +100,6 @@ extension NoteEditorView {
 
     var formattingPopover: some View {
         HStack(spacing: 4) {
-            Button("Bold") { showFormatting = false }
-            Button("Heading") { showFormatting = false }
             Button("• List") {
                 note.bodyText += note.bodyText.isEmpty ? "• " : "\n• "
                 showFormatting = false
