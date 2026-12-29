@@ -90,8 +90,15 @@ jobs:
           path: fake-cover-tweak/packages/*.deb
           if-no-files-found: warn
 
+  # Runs after build-tweak on purpose. This account can run only one macOS
+  # job at a time, and a job that waits in the queue for 15 minutes is
+  # cancelled. Queuing both jobs together made the queued one (often the
+  # dylib build) get cancelled. Serializing them guarantees the build gets
+  # the runner first; the UI tests start only after the build job ends.
   test-notes-ui:
     name: Fake Notes UI tests (iOS Simulator)
+    needs: build-tweak
+    if: ${{ !cancelled() }}
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
