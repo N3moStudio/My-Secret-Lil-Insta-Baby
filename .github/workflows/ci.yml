@@ -58,7 +58,12 @@ jobs:
           echo "$ARCHS" | grep -qw arm64
           echo "--- Linked libraries ---"
           otool -L "$DYLIB"
-          if otool -L "$DYLIB" | grep -qiE 'substrate|ellekit'; then
+          # The first line of otool -L is the dylib's own install name
+          # (/Library/MobileSubstrate/DynamicLibraries/FakeCover.dylib), which
+          # contains "Substrate" only because that is Theos's default install
+          # path. Check the real dependencies, not the install name.
+          DEPS="$(otool -L "$DYLIB" | tail -n +2)"
+          if echo "$DEPS" | grep -qiE 'substrate|ellekit'; then
             echo "::error::FakeCover.dylib depends on a jailbreak hooking library; the sideloaded dylib must be self-contained."
             exit 1
           fi
