@@ -55,7 +55,9 @@ extension NotesListView {
                 .accessibilityIdentifier("notes.count")
             Spacer()
             Button {
-                folderSheetTab = 1
+                // Opens the Folders tab, never Settings directly: the secret
+                // trigger stays two deliberate taps away (Folders > Settings).
+                folderSheetTab = 0
                 showingFolders = true
             } label: {
                 Image(systemName: "ellipsis")
