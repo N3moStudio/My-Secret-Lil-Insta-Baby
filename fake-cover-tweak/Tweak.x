@@ -1,22 +1,18 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
-#import "FakeNotesViewController.h"
+#import "FakeCover-Swift.h"
 
-// Sideloaded apps run on stock iOS, where CydiaSubstrate/MobileSubstrate does
-// not exist. This tweak is therefore self-contained:
-//
-//   * The cover is a dedicated overlay UIWindow at a level just below the
-//     status bar. It sits above every normal Instagram window (so existing
-//     modals, alerts or root-view-controller swaps cannot hide it), but the
-//     real status bar stays visible above the cover, just like in Notes.
-//     Its root is a UINavigationController whose root is
-//     FakeNotesViewController.
-//   * The shake gesture is handled by adding an override of
-//     -[UIViewController motionEnded:withEvent:] to UIViewController at
-//     runtime, so UIResponder and unrelated classes are left untouched.
-//   * Logos is only used for the %ctor entry point. No %hook blocks exist, so
-//     Logos does not emit a CydiaSubstrate dependency and the built dylib
-//     loads from @executable_path/FakeCover.dylib with no extra libraries.
+// Self-contained cover for a sideloaded Instagram (no CydiaSubstrate needed):
+//  * Cover = overlay UIWindow at UIWindowLevelStatusBar - 1, so it sits above
+//    every Instagram window while the real status bar stays visible above it.
+//    Its root is a UIHostingController running the SwiftUI Notes UI in NotesUI/.
+//  * Every unlock path ends in the onUnlock block - triple-tap the "Notes"
+//    title, hold the top-right compose corner for 1.2 s, or the optional secret
+//    phrase / hidden gesture from Folders > Settings - which hides the cover
+//    and gives key status back to Instagram.
+//  * Shake = runtime override of -[UIViewController motionEnded:withEvent:].
+//  * Logos is only used for %ctor. No %hook blocks exist, so the dylib has no
+//    substrate dependency and loads from @executable_path/FakeCover.dylib.
 
 static UIWindow *gCoverWindow = nil;
 static __weak UIWindow *gHostWindow = nil;
@@ -32,38 +28,31 @@ static void FakeCoverRunOnMain(dispatch_block_t block) {
     }
 }
 
-// Returns the UIWindowScene that is currently frontmost (foreground active),
-// or any connected window scene as a fallback while the app is launching.
+// Frontmost (or any) connected window scene; nil while none exists yet.
 static UIWindowScene *FakeCoverScene(void) {
     UIWindowScene *fallback = nil;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:[UIWindowScene class]]) continue;
         UIWindowScene *windowScene = (UIWindowScene *)scene;
-        if (windowScene.activationState == UISceneActivationStateForegroundActive) {
-            return windowScene;
-        }
+        if (windowScene.activationState == UISceneActivationStateForegroundActive) return windowScene;
         if (!fallback) fallback = windowScene;
     }
     return fallback;
 }
 
-// Finds the visible, non-cover window Instagram is using, preferring the key
-// window. Returns nil if Instagram has not created its window yet.
+// The visible non-cover window Instagram is using, preferring the key window.
 static UIWindow *FakeCoverHostWindow(UIWindowScene *scene) {
     UIWindow *best = nil;
     for (UIWindow *window in scene.windows) {
-        if (window == gCoverWindow) continue;
-        if (window.hidden || window.alpha <= 0.01) continue;
+        if (window == gCoverWindow || window.hidden || window.alpha <= 0.01) continue;
         if (window.isKeyWindow) return window;
         if (!best || window.windowLevel > best.windowLevel) best = window;
     }
     return best;
 }
 
-// Hides the cover and gives key-window status back to Instagram so the real
-// app is revealed immediately (and can use the keyboard again). The hidden
-// window keeps its Notes screen until the next cover; FakeCoverPresent always
-// installs a fresh one, so nothing is torn down inside the unlock callback.
+// Hides the cover and returns key status to Instagram. Nothing is torn down
+// here; FakeCoverPresent installs a fresh cover next time.
 static void FakeCoverDismiss(void) {
     UIWindow *cover = gCoverWindow;
     if (!cover || cover.hidden) return;
@@ -72,20 +61,14 @@ static void FakeCoverDismiss(void) {
     cover.hidden = YES;
 
     UIWindow *host = gHostWindow;
-    if (!host || host.hidden || host.windowScene != scene) {
-        host = FakeCoverHostWindow(scene);
-    }
-    if (host) {
-        [host makeKeyAndVisible];
-    }
+    if (!host || host.hidden || host.windowScene != scene) host = FakeCoverHostWindow(scene);
+    if (host) [host makeKeyAndVisible];
     gHostWindow = nil;
 }
 
 static void FakeCoverPresent(UIWindowScene *scene) {
     UIWindow *host = FakeCoverHostWindow(scene);
-    if (host) {
-        gHostWindow = host;
-    }
+    if (host) gHostWindow = host;
 
     if (!gCoverWindow || gCoverWindow.windowScene != scene) {
         if (gCoverWindow) {
@@ -94,41 +77,39 @@ static void FakeCoverPresent(UIWindowScene *scene) {
             gCoverWindow = nil;
         }
         UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
-        // UIWindowLevelNormal (0) < this window < UIWindowLevelStatusBar (1000):
-        // it covers Instagram's windows while the real status bar stays on top.
+        // UIWindowLevelNormal (0) < this window < UIWindowLevelStatusBar (1000).
         window.windowLevel = UIWindowLevelStatusBar - 1.0;
-        window.backgroundColor = UIColor.systemGroupedBackgroundColor;
+        window.backgroundColor = UIColor.systemBackgroundColor;
         gCoverWindow = window;
     }
 
-    FakeNotesViewController *notes = [[FakeNotesViewController alloc] initWithStyle:UITableViewStyleInsetGrouped];
-    notes.onUnlock = ^{
-        FakeCoverDismiss();
-    };
-
-    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:notes];
-    gCoverWindow.rootViewController = nav;
+    // Fresh SwiftUI cover per presentation. onUnlock arrives on the main
+    // actor; hop one main-queue turn so SwiftUI finishes its state update
+    // before the window hides and Instagram becomes key again.
+    __weak UIWindow *weakCover = gCoverWindow;
+    UIViewController *cover = [FakeCoverNotesBridge makeCoverViewControllerWithOnUnlock:^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (weakCover == gCoverWindow) FakeCoverDismiss();
+        });
+    }];
+    gCoverWindow.rootViewController = cover;
     gCoverWindow.hidden = NO;
     [gCoverWindow makeKeyAndVisible];
 }
 
-// Shows the Notes cover. Safe to call repeatedly: if the cover is already on
-// screen, the existing Notes screen is kept as-is (so a shake while covered
-// does not reset the user's place) and the cover window is simply kept key.
+// Shows the cover. Idempotent: an already visible cover keeps its SwiftUI
+// state (so shaking while covered does not reset the user's place).
 static void FakeCoverShow(void) {
     UIWindowScene *scene = FakeCoverScene();
     if (!scene) return;
-
     if (gCoverWindow && !gCoverWindow.hidden && gCoverWindow.windowScene == scene) {
         [gCoverWindow makeKeyAndVisible];
         return;
     }
-
     FakeCoverPresent(scene);
 }
 
-// On launch, the first window/scene can take a moment to appear. Try at the
-// normal ~0.25s mark, then retry every 0.1s for up to 5 more seconds.
+// Launch: try at ~0.25 s, then every 0.1 s for up to 5 more seconds.
 static void FakeCoverShowWithRetries(NSUInteger remainingAttempts) {
     FakeCoverRunOnMain(^{
         FakeCoverShow();
@@ -142,27 +123,19 @@ static void FakeCoverShowWithRetries(NSUInteger remainingAttempts) {
 }
 
 static void FakeCoverMotionEnded(__unsafe_unretained id self, SEL _cmd, UIEventSubtype motion, UIEvent *event) {
-    if (gOrigMotionEnded) {
-        ((FakeCoverMotionEndedIMP)gOrigMotionEnded)(self, _cmd, motion, event);
-    }
-    if (motion == UIEventSubtypeMotionShake) {
-        FakeCoverRunOnMain(^{
-            FakeCoverShow();
-        });
-    }
+    if (gOrigMotionEnded) ((FakeCoverMotionEndedIMP)gOrigMotionEnded)(self, _cmd, motion, event);
+    if (motion == UIEventSubtypeMotionShake) FakeCoverRunOnMain(^{ FakeCoverShow(); });
 }
 
+// Override on UIViewController itself (not UIResponder) so unrelated classes
+// are untouched.
 static void FakeCoverInstallShakeHook(void) {
     Class cls = [UIViewController class];
     SEL sel = @selector(motionEnded:withEvent:);
     Method method = class_getInstanceMethod(cls, sel);
     if (!method) return;
-
     IMP replacement = (IMP)FakeCoverMotionEnded;
     gOrigMotionEnded = (IMP)method_getImplementation(method);
-
-    // If UIViewController inherits the method from UIResponder, add an
-    // override to UIViewController instead of patching UIResponder itself.
     if (!class_addMethod(cls, sel, replacement, method_getTypeEncoding(method))) {
         Method own = class_getInstanceMethod(cls, sel);
         gOrigMotionEnded = (IMP)method_setImplementation(own, replacement);
@@ -171,7 +144,6 @@ static void FakeCoverInstallShakeHook(void) {
 
 %ctor {
     FakeCoverInstallShakeHook();
-
     NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
 
     [center addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
@@ -180,33 +152,22 @@ static void FakeCoverInstallShakeHook(void) {
         });
     }];
 
-    // Runs synchronously on the main thread, so the Notes cover is on screen
-    // before iOS takes the app-switcher snapshot.
+    // Synchronous on the main thread, so the Notes cover is already up when
+    // iOS takes the app-switcher snapshot.
     [center addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-        FakeCoverRunOnMain(^{
-            FakeCoverShow();
-        });
+        FakeCoverRunOnMain(^{ FakeCoverShow(); });
     }];
-
-    // Second safety net in case the app is backgrounded without a preceding
-    // resign-active notification.
     [center addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-        FakeCoverRunOnMain(^{
-            FakeCoverShow();
-        });
+        FakeCoverRunOnMain(^{ FakeCoverShow(); });
     }];
 
-    // If Instagram (or anything else in the app) makes another window key while
-    // the cover is up, take key status back so the cover keeps control of the
-    // status bar and keyboard. Making the cover key again does not re-post for
-    // this window, so this cannot loop.
+    // If another window becomes key while the cover is up, take key status
+    // back so the cover keeps control of the status bar and keyboard.
     [center addObserverForName:UIWindowDidBecomeKeyNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         UIWindow *window = note.object;
         FakeCoverRunOnMain(^{
             UIWindow *cover = gCoverWindow;
-            if (!cover || cover.hidden) return;
-            if (window == cover) return;
-            if (window.windowScene != cover.windowScene) return;
+            if (!cover || cover.hidden || window == cover || window.windowScene != cover.windowScene) return;
             [cover makeKeyAndVisible];
         });
     }];
