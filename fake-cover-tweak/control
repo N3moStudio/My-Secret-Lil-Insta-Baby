@@ -1,0 +1,8 @@
+Package: com.n3mostudio.fakecover
+Name: FakeCover
+Version: 1.0.0
+Architecture: iphoneos-arm64
+Maintainer: N3moStudio
+Author: N3moStudio
+Section: Tweaks
+Description: Fake Notes cover for a sideloaded second Instagram (IG #2). Shows a Notes-style screen on launch, re-covers on shake and when the app resigns active, and reveals Instagram on a triple-tap of the title or a 1.2s hold in the top-right corner of the navigation bar. The dylib is plain arm64 and self-contained (no CydiaSubstrate dependency); inject it into the IPA before signing. The .deb is only a build artifact and does not need to be installed.

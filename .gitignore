@@ -1,0 +1,30 @@
+# Uploaded attachments (never commit)
+.cloud-attachments/
+
+# Theos build output
+fake-cover-tweak/.theos/
+fake-cover-tweak/packages/
+fake-cover-tweak/unpacked/
+fake-cover-tweak/obj/
+
+# Injection and signing artifacts: never commit IPAs, dylibs, certificates, or secrets
+*.ipa
+*.dylib
+*.deb
+*.p12
+*.pfx
+*.mobileprovision
+*.cer
+*.certSigningRequest
+*.key
+.env
+.env.*
+
+# Xcode / XcodeGen build output
+simulator-host/*.xcodeproj/
+simulator-host/build/
+simulator-host/DerivedData/
+**/xcuserdata/
+**/*.xcresult
+**/*.xcworkspace/xcuserdata/
+.DS_Store
