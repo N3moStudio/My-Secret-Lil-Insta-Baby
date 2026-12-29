@@ -12,7 +12,9 @@ enum TriggerStore {
     static let configKey = "triggerConfiguration"
     static let appGroup = "group.com.n3mostudio.fakecover"
 
-    private static var defaults: UserDefaults {
+    /// One defaults provider for the whole cover: the shared App Group when
+    /// the entitlement exists, otherwise the app's own defaults.
+    static var sharedDefaults: UserDefaults {
         if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) != nil,
            let group = UserDefaults(suiteName: appGroup) {
             return group
@@ -21,7 +23,7 @@ enum TriggerStore {
     }
 
     static func loadConfiguration() -> TriggerConfiguration {
-        guard let data = defaults.data(forKey: configKey),
+        guard let data = sharedDefaults.data(forKey: configKey),
               let config = try? JSONDecoder().decode(TriggerConfiguration.self, from: data) else {
             return TriggerConfiguration()
         }
@@ -30,7 +32,7 @@ enum TriggerStore {
 
     static func saveConfiguration(_ config: TriggerConfiguration) {
         guard let data = try? JSONEncoder().encode(config) else { return }
-        defaults.set(data, forKey: configKey)
+        sharedDefaults.set(data, forKey: configKey)
     }
 
     static func loadPhrase() -> String {
@@ -68,13 +70,13 @@ enum FolderStore {
     static let key = "FakeCover.extraFolders"
 
     static func load() -> [String] {
-        UserDefaults.standard.stringArray(forKey: key) ?? []
+        TriggerStore.sharedDefaults.stringArray(forKey: key) ?? []
     }
 
     static func add(_ name: String) {
         var all = load()
         guard !all.contains(name) else { return }
         all.append(name)
-        UserDefaults.standard.set(all, forKey: key)
+        TriggerStore.sharedDefaults.set(all, forKey: key)
     }
 }

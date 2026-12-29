@@ -31,10 +31,14 @@ final class SecretGestureEngine {
         TriggerStore.saveConfiguration(newValue)
     }
 
+    /// Shortest phrase that may arm the trigger. Very short phrases would
+    /// unlock on almost any typing and erase letters from the note.
+    static let minimumPhraseLength = 3
+
     /// Call on every editor text change with the combined title + body.
     func noteTextDidChange(_ text: String) {
         let trimmedPhrase = phrase.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedPhrase.isEmpty else {
+        guard trimmedPhrase.count >= Self.minimumPhraseLength else {
             phraseArmed = false
             return
         }
@@ -67,7 +71,7 @@ final class SecretGestureEngine {
         }
         guard isConfirmed else { return }
 
-        if configuration.mode == .gesture {
+        if configuration.mode == .gesture, gesture == configuration.gesture {
             commit()
         } else if configuration.mode == .phraseAndGesture, phraseArmed, gesture == configuration.gesture {
             commit()
@@ -77,7 +81,7 @@ final class SecretGestureEngine {
     /// Removes the phrase from note text after unlock so the secret is not left behind.
     func erasePhrase(from text: String) -> String {
         let trimmed = phrase.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard configuration.erasePhraseOnUnlock, !trimmed.isEmpty else { return text }
+        guard configuration.erasePhraseOnUnlock, trimmed.count >= Self.minimumPhraseLength else { return text }
         return text.replacingOccurrences(
             of: NSRegularExpression.escapedPattern(for: phrase),
             with: "",
