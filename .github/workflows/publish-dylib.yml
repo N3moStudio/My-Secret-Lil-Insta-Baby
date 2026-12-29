@@ -1,0 +1,48 @@
+name: Publish dylib
+
+# Copies FakeCover.dylib from the latest green CI run to the dylib-latest
+# prerelease, so the private IG #2 builder (N3moStudio/ig2-build) can always
+# download a fresh copy:
+# https://github.com/N3moStudio/My-Secret-Lil-Insta-Baby/releases/download/dylib-latest/FakeCover.dylib
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    name: Attach FakeCover.dylib to the dylib-latest release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download FakeCover.dylib from the latest green CI run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          RUN_ID="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
+            echo "::error::No successful CI run found."
+            exit 1
+          fi
+          echo "Latest green CI run: $RUN_ID"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name FakeCover-dylib --dir dist
+          ls -la dist
+          file dist/FakeCover.dylib
+
+      - name: Upload it to the dylib-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh release view dylib-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create dylib-latest --repo "$GITHUB_REPOSITORY" --prerelease --latest=false \
+              --title "FakeCover.dylib (latest CI build)" \
+              --notes "Prebuilt arm64 FakeCover.dylib from the latest green CI run. Download FakeCover.dylib directly, or use inject.sh / inject_ipa.py."
+          fi
+          gh release upload dylib-latest --repo "$GITHUB_REPOSITORY" --clobber dist/FakeCover.dylib
+          gh release view dylib-latest --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
