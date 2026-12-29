@@ -7,17 +7,19 @@ A small, self-contained iOS tweak that hides a second Instagram ("IG #2") behind
 ## What it does
 
 - Shows a real, usable Notes app as the cover: large "Notes" title, floating glass compose button, glass search capsule, filter chips (All / Pinned / Photos / Checklists), PINNED and NOTES sections, swipe actions (Delete / Share / Pin), and a floating bottom glass toolbar ("Folders", note count, "...").
-- Note editor: title, timestamp, body, editable checklists with check circles, photo attachments (photo library and camera), formatting popover, pin, share, delete.
-- Folders + Settings sheet: plain folder rows with counts, New Folder, drill into a folder with a "Folders" back button, and the secret trigger settings.
+- Note editor: title, timestamp, body, editable checklists with check circles, photo attachments (photo library and camera), formatting popover (insert bullet line or checklist item), pin, share, delete.
+- Folders + Settings sheet: plain folder rows with counts, New Folder, drill into a folder with a "Folders" back button, and the secret trigger settings. Settings is only reachable inside the Folders sheet.
 - Design: Apple's Liquid Glass on iOS 26 (`.glassEffect`), with an iOS 17-25 fallback using `.ultraThinMaterial` plus a bright top-edge stroke. Light and dark mode, reduced transparency and increased contrast support, spring motion and touch-down press feedback.
 - Real local data: notes are saved with SwiftData in a dedicated `FakeCoverNotes` store; the unlock phrase lives in the iOS Keychain (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`), never in plain preferences. Five sample notes are seeded once so the first launch looks used.
 - No lock screen, PIN pad, or hint on the Notes screens that anything is hidden.
 
 ## Unlock (how to reveal Instagram)
 
-1. Triple-tap the "Notes" title, **or** press and hold the top-right compose button for 1.2 seconds.
-2. Optional secret trigger, configured in Folders > Settings: type an unlock phrase into a note (Phrase only / Phrase + gesture / Gesture only; Contains or Exact note; case-sensitive toggle), optionally confirmed by a silent gesture (tap date, double-tap title, long-press date, 5-tap header). One light haptic fires on match. "Erase phrase on unlock" removes the phrase from the note.
-3. Shake the phone or leave the app: the Notes cover comes back immediately, and the app-switcher preview shows Notes.
+**No typing needed.** Two quick unlocks always work on the cover: triple-tap the "Notes" title, **or** press and hold the top-right compose (pencil) button for 1.2 seconds. Nothing has to be set up first.
+
+Shake the phone or leave the app, and the Notes cover comes back immediately; the app-switcher preview shows Notes. So every time the cover returns (reopened app, or back from another app), use triple-tap or the 1.2 s hold again.
+
+**Optional secret trigger** (off by default: until you set a phrase, typing does nothing). Open Folders > Settings and enter an unlock phrase of at least 3 characters, then type that phrase in the title or body of any open note in the editor. "Phrase only" (the default mode) unlocks as soon as the phrase appears. "Phrase + gesture" and "Gesture only" use a silent confirmation gesture instead (tap date, double-tap title, long-press date, 5-tap header; it fires only when it matches the gesture picked in Settings). Other options: Contains or Exact note, case-sensitive toggle, "Erase phrase on unlock" (removes the typed phrase from the note), success haptic. The phrase lives in the iOS Keychain, and Settings is only reachable through Folders > Settings.
 
 The cover is an overlay window just below the status bar, so the real status bar stays visible like in Notes, and Instagram's own screens cannot cover or dismiss it. The injected `FakeCover.dylib` is plain arm64 and links no CydiaSubstrate or other third-party hooking library, so it loads on a stock, non-jailbroken iPhone signed with a development certificate.
 
