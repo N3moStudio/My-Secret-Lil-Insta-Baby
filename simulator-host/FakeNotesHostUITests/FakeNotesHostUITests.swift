@@ -70,7 +70,7 @@ final class FakeNotesHostUITests: XCTestCase {
         attachScreenshot(app, named: "04-note-editor-with-checklist")
 
         app.buttons["editor.tool.format"].tap()
-        XCTAssertTrue(app.buttons["Bold"].waitForExistence(timeout: 3), "Formatting popover should open")
+        XCTAssertTrue(app.buttons["• List"].waitForExistence(timeout: 3), "Formatting popover should open")
         attachScreenshot(app, named: "05-formatting-popover")
         app.buttons["☑ Check"].tap()
 
