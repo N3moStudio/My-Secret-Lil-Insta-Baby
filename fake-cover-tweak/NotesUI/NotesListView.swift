@@ -45,7 +45,10 @@ struct NotesListView: View {
             }
             return true
         }
-        .sorted { ($0.isPinned, $0.updatedAt) > ($1.isPinned, $1.updatedAt) }
+        .sorted { lhs, rhs in
+            if lhs.isPinned != rhs.isPinned { return lhs.isPinned }
+            return lhs.updatedAt > rhs.updatedAt
+        }
     }
 
     var pinnedNotes: [NoteItem] { visibleNotes.filter(\.isPinned) }
