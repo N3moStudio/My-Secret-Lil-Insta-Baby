@@ -1,0 +1,205 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-tweak:
+    name: Build FakeCover.dylib (Theos)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    env:
+      THEOS: ${{ github.workspace }}/theos
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Theos dependencies
+        run: |
+          brew install ldid xz
+          xcodebuild -version
+
+      - name: Install Theos
+        run: |
+          git clone --quiet --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
+          test -f "$THEOS/makefiles/common.mk"
+          echo "Theos installed at $THEOS"
+
+      - name: Shell-check inject.sh
+        run: bash -n fake-cover-tweak/inject.sh
+
+      - name: Build tweak package
+        working-directory: fake-cover-tweak
+        run: make package
+
+      - name: Verify FakeCover.dylib
+        working-directory: fake-cover-tweak
+        run: |
+          set -euo pipefail
+          DYLIB=".theos/obj/FakeCover.dylib"
+          if [ ! -f "$DYLIB" ]; then
+            echo "::error::FakeCover.dylib was not found at $DYLIB"
+            find .theos -type f -name 'FakeCover.dylib' || true
+            exit 1
+          fi
+          ls -la "$DYLIB"
+          file "$DYLIB"
+          ARCHS="$(lipo -archs "$DYLIB")"
+          echo "Architectures: $ARCHS"
+          echo "$ARCHS" | grep -qw arm64
+          echo "--- Linked libraries ---"
+          otool -L "$DYLIB"
+          if otool -L "$DYLIB" | grep -qiE 'substrate|ellekit'; then
+            echo "::error::FakeCover.dylib depends on a jailbreak hooking library; the sideloaded dylib must be self-contained."
+            exit 1
+          fi
+          echo "--- Install name ---"
+          otool -D "$DYLIB"
+          if otool -D "$DYLIB" | grep -q '/var/jb'; then
+            echo "::error::FakeCover.dylib has a rootless (/var/jb) install name; it must be a plain sideload-injected dylib."
+            exit 1
+          fi
+          echo "--- Package output ---"
+          ls -la packages/
+
+      - name: Upload FakeCover.dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: FakeCover-dylib
+          path: fake-cover-tweak/.theos/obj/FakeCover.dylib
+          if-no-files-found: error
+
+      - name: Upload Theos package
+        uses: actions/upload-artifact@v4
+        with:
+          name: FakeCover-deb
+          path: fake-cover-tweak/packages/*.deb
+          if-no-files-found: warn
+
+  test-notes-ui:
+    name: Fake Notes UI tests (iOS Simulator)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Pick an available iPhone simulator
+        id: simulator
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun simctl list runtimes
+          UDID="$(python3 - <<'PY'
+          import re
+          import subprocess
+
+          output = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available"], text=True)
+          best = None
+          runtime = None
+          for line in output.splitlines():
+              stripped = line.strip()
+              ios = re.match(r"^-- iOS ([0-9.]+) --$", stripped)
+              if ios:
+                  runtime = tuple(int(part) for part in ios.group(1).split(".") if part.isdigit())
+                  continue
+              if stripped.startswith("--"):
+                  runtime = None
+                  continue
+              if runtime is None:
+                  continue
+              device = re.match(r"^(iPhone[^(]*)\(([0-9A-Fa-f-]{36})\)", stripped)
+              if not device:
+                  continue
+              name = device.group(1).strip()
+              # Prefer plain (non-Pro/Plus) models within the newest iOS runtime.
+              plain = 1 if re.fullmatch(r"iPhone (1[5-9]|2[0-9]|SE)(e)?", name) else 0
+              score = (runtime, plain)
+              if best is None or score > best[0]:
+                  best = (score, device.group(2))
+          print(best[1] if best else "")
+          PY
+          )"
+          if [ -z "$UDID" ]; then
+            echo "::warning::No available iPhone simulator was listed; creating one with simctl."
+            RUNTIME="$(xcrun simctl list runtimes | grep -m1 -o 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]*' || true)"
+            DEVTYPE="$(xcrun simctl list devicetypes | grep -m1 -E 'iPhone' | sed -E 's/.*\((com\.apple\.CoreSimulator\.SimDeviceType\.[^)]+)\).*/\1/' || true)"
+            if [ -n "$RUNTIME" ] && [ -n "$DEVTYPE" ]; then
+              UDID="$(xcrun simctl create 'FakeNotes CI iPhone' "$DEVTYPE" "$RUNTIME")"
+            fi
+          fi
+          if [ -n "$UDID" ]; then
+            echo "Selected iPhone simulator: $UDID"
+            echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Falling back to the default destination platform=iOS Simulator,name=iPhone 16."
+            echo "udid=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Generate Xcode project
+        working-directory: simulator-host
+        run: |
+          xcodegen generate
+          ls -la
+
+      - name: Run Fake Notes UI tests
+        working-directory: simulator-host
+        env:
+          SIM_UDID: ${{ steps.simulator.outputs.udid }}
+          RESULT_BUNDLE: ${{ runner.temp }}/FakeNotesUITests.xcresult
+        run: |
+          set -euo pipefail
+          if [ -n "${SIM_UDID}" ]; then
+            DESTINATION="platform=iOS Simulator,id=${SIM_UDID}"
+          else
+            DESTINATION="platform=iOS Simulator,name=iPhone 16"
+          fi
+          echo "Testing on: $DESTINATION"
+          rm -rf "$RESULT_BUNDLE"
+          xcodebuild test \
+            -project FakeNotesHost.xcodeproj \
+            -scheme FakeNotesHost \
+            -configuration Debug \
+            -destination "$DESTINATION" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -resultBundlePath "$RESULT_BUNDLE" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Export screenshots from the result bundle
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/screenshots"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/FakeNotesUITests.xcresult" --output-path "$RUNNER_TEMP/screenshots"
+          ls -la "$RUNNER_TEMP/screenshots"
+
+      - name: Upload UI test result bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FakeNotesUITests-xcresult
+          path: ${{ runner.temp }}/FakeNotesUITests.xcresult
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload UI test screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FakeNotesUITests-screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore
+          retention-days: 14
