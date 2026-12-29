@@ -2,7 +2,7 @@
 
 A lightweight, self-contained iOS tweak that hides a sideloaded second Instagram ("IG #2") behind a functional Apple Notes lookalike built in SwiftUI with Liquid Glass. IG #2 is a copy of Instagram signed with a DIFFERENT bundle ID, so it can live next to the real App Store Instagram.
 
-When IG #2 launches it shows the Notes cover. Triple-tap "Notes", hold the top-right compose button for 1.2 s, or type your optional secret phrase in a note to reveal Instagram. Shake the phone or leave the app and the cover comes back.
+When IG #2 launches it shows the Notes cover. Triple-tap "Notes" or hold the top-right compose button for 1.2 s to reveal Instagram. Shake the phone or leave the app and the cover comes back.
 
 I cannot download Instagram or sign with your certificate. You supply a decrypted IPA and sign the finished file with FlareStore/SideStore.
 
@@ -20,8 +20,8 @@ Build settings, the file list, and the simulator UI test details are in [DETAILS
 - The cover is its own overlay `UIWindow` just below the status bar: above Instagram's windows, with the real status bar visible like in Notes.
 - Its root is a `UIHostingController` showing `NotesCoverView`, the SwiftUI UI compiled from `NotesUI/` (same sources as the simulator host). `Tweak.x` creates it through the generated `FakeCover-Swift.h` method `+[FakeCoverNotesBridge makeCoverViewControllerWithOnUnlock:]`.
 - The cover appears ~0.25 s after launch (with retries) and returns immediately when the app resigns active or enters the background (app-switcher preview shows Notes), on shake (runtime override of `-[UIViewController motionEnded:withEvent:]`), or if another window becomes key while the cover is up.
-- Unlock: triple-tap the "Notes" title, hold the top-right compose button 1.2 s, or use the optional secret trigger in Folders > Settings (phrase typed in a note; optional silent gesture: tap date, double-tap title, long-press date, 5-tap header; one haptic; optional erase phrase on unlock). Every path calls `onUnlock`, which hides the cover window and gives key status back to Instagram.
-- Trigger settings: phrase in the iOS Keychain (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`); options in App Group `group.com.n3mostudio.fakecover` when that entitlement exists, else app defaults. Nothing in the notes UI hints at a trigger.
+- Unlock: triple-tap the "Notes" title, or hold the top-right compose button 1.2 s. Both need no typing and always work. Optional secret trigger in Folders > Settings (off by default): an unlock phrase of 3+ characters typed in the title or body of an open note, with mode Phrase only / Phrase + gesture / Gesture only, a silent confirmation gesture (tap date, double-tap title, long-press date, 5-tap header; it fires only when it matches the chosen gesture), Contains or Exact note, case-sensitive toggle, erase phrase on unlock, and one light haptic. Every path calls `onUnlock`, which hides the cover window and gives key status back to Instagram.
+- Trigger settings: phrase in the iOS Keychain (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`); options and created folders in App Group `group.com.n3mostudio.fakecover` when that entitlement exists, else app defaults. Nothing in the notes UI hints at a trigger. Settings is only reachable inside the Folders sheet; the bottom "…" button opens the Folders tab, not Settings.
 - Notes data is real: SwiftData store `FakeCoverNotes` (in-memory fallback), photos in `Documents/NotePhotos`, five sample notes seeded once.
 - Platform: iOS 17+ (SwiftData, Observation). iOS 26 uses native Liquid Glass (`.glassEffect`); iOS 17-25 uses `.ultraThinMaterial` with a bright top edge. Plain arm64 dylib, no CydiaSubstrate; Logos is used only for `%ctor`.
 
@@ -75,7 +75,7 @@ Upload `Instagram2-modded.ipa` to FlareStore (or SideStore) and sign it with bun
 
 - Open IG #2: the Notes list appears with sample notes, search capsule, filter chips and floating bottom toolbar.
 - Open a note, edit text, toggle a checklist item, add a photo, create a note, swipe a row (Delete / Share / Pin), open Folders, create a folder, open Settings.
-- Folders > Settings: set an unlock phrase (for example `lumen`), choose trigger mode, match rule and gesture, then type the phrase in a note to unlock.
+- Folders > Settings (tap Settings inside the Folders sheet): set an unlock phrase of at least 3 characters (for example `lumen`), choose trigger mode, match rule and gesture, then type the phrase in an open note to unlock. Triple-tap or hold works with or without a phrase.
 - Triple-tap "Notes", or hold the top-right compose button 1.2 s: Instagram appears.
 - Shake: the cover comes back. Swipe up to the app switcher: the preview shows Notes. Reopen: the cover is there until you unlock again.
 - Turn OFF lock-screen notifications for IG #2 so previews do not leak. Test on an alt account first.
