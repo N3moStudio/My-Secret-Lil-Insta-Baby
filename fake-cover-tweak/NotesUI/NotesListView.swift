@@ -103,6 +103,8 @@ struct NotesListView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .environment(\.defaultMinListRowHeight, 1)
+            // Room under the last row so it can scroll clear of the floating toolbar.
+            .contentMargins(.bottom, 96, for: .scrollContent)
             .sheet(item: $shareItem) { item in
                 ActivityShareView(items: [item.text])
             }
