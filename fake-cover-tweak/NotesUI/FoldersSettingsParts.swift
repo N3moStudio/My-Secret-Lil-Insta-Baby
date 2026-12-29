@@ -33,7 +33,7 @@ extension FoldersSettingsView {
                 settingHeader("Trigger mode", "How the secret is armed")
                 Picker("Trigger mode", selection: configBinding(\.mode)) {
                     ForEach(TriggerMode.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
+                        Text(mode == .phraseAndGesture ? "Phrase+gesture" : mode.rawValue).tag(mode)
                     }
                 }
                 .pickerStyle(.segmented)
