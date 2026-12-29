@@ -42,10 +42,10 @@ Then sign `Instagram2-modded.ipa` (for example with FlareStore) using a custom b
 
 ## Continuous integration
 
-Two jobs run on `macos-latest`:
+Two jobs run on `macos-latest`, one after the other:
 
 1. **build-tweak** installs Theos and `ldid`, shell-checks `inject.sh`, runs `make package` in `fake-cover-tweak/`, and fails if `.theos/obj/FakeCover.dylib` is missing, is not arm64, has a rootless install name, or depends on a jailbreak hooking library. It uploads the dylib as the `FakeCover-dylib` artifact and the `.deb` as `FakeCover-deb`.
-2. **test-notes-ui** generates `simulator-host/FakeNotesHost.xcodeproj` with XcodeGen, picks an available iPhone simulator from `xcrun simctl list devices available`, and runs the XCUITests: the glass Notes list with seeded notes and filters, composing and deleting a note in the editor, Folders drill-in and Settings, triple-tap title unlock, 1.2 s corner-hold unlock, and typing the secret phrase to unlock. It uploads the `.xcresult` bundle (`FakeNotesUITests-xcresult`) and named screenshots (`FakeNotesUITests-screenshots`).
+2. **test-notes-ui** runs after `build-tweak` ends (`needs: build-tweak`; it still runs when the build fails, but not when the run is cancelled). The account can run only one macOS job at a time and a job queued for 15 minutes is cancelled, so serializing the jobs keeps the dylib build from being cancelled in the queue. This job generates `simulator-host/FakeNotesHost.xcodeproj` with XcodeGen, picks an available iPhone simulator from `xcrun simctl list devices available`, and runs the XCUITests: the glass Notes list with seeded notes and filters, composing and deleting a note in the editor, Folders drill-in and Settings, triple-tap title unlock, 1.2 s corner-hold unlock, and typing the secret phrase to unlock. It uploads the `.xcresult` bundle (`FakeNotesUITests-xcresult`) and named screenshots (`FakeNotesUITests-screenshots`).
 
 CI cannot download, inject, or sign Instagram. It only proves that the tweak compiles into a clean dylib and that the shared Notes UI and every unlock path behave as intended.
 
