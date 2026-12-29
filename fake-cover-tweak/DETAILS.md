@@ -31,7 +31,7 @@ Companion to [README.md](README.md).
 `simulator-host/` contains a SwiftUI host app (`FakeNotesHost`) that compiles the same `../fake-cover-tweak/NotesUI` sources and shows `NotesCoverView`. On unlock it swaps to a black placeholder with an `UNLOCKED` status label. The XCUITests (`FakeNotesHostUITests`, `FakeNotesHostUnlockUITests`) check:
 
 1. The glass Notes list: title, compose button, Folders / ellipsis, all four filter chips, seeded notes (Groceries, Homework) and Checklist filtering.
-2. Compose: open a note, type a title, add a checklist item, open the formatting popover, go back, find the new note in the list, reopen and delete it.
+2. Compose: open a note, type a title, add a checklist item, open the formatting popover (• List / ☑ Check), go back, find the new note in the list, reopen and delete it.
 3. Folders sheet, Settings tab with the secret trigger controls, drill into the School folder (title becomes "School", "Folders" back button, only School notes), and back to Notes.
 4. Triple-tap the "Notes" title unlocks (status becomes `UNLOCKED`).
 5. A 1.5 s press on the top-right compose button unlocks.
@@ -50,3 +50,5 @@ xcodebuild test -project FakeNotesHost.xcodeproj -scheme FakeNotesHost \
 ```
 
 GitHub Actions (`.github/workflows/ci.yml`) runs this on `macos-latest` (Xcode 26), picks an available iPhone simulator from `xcrun simctl list devices available`, and uploads `FakeNotesUITests-xcresult` and `FakeNotesUITests-screenshots`, plus `FakeCover-dylib` and `FakeCover-deb` from the build job.
+
+The account can run only one macOS job at a time, and a job that waits 15 minutes in the queue is cancelled. `test-notes-ui` therefore declares `needs: build-tweak` (with `if: ${{ !cancelled() }}`): the dylib build gets the runner first, and the UI tests start only after the build job ends. The tests still run when the build fails, but not when the whole run is cancelled.
