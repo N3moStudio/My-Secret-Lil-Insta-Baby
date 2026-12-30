@@ -1,4 +1,4 @@
-name: Build IG #2 IPA
+name: "Build IG #2 IPA"
 
 # Free build runner for the private repository N3moStudio/ig2-build.
 # The decrypted IPA, builder scripts, and combined IPA stay in the private
