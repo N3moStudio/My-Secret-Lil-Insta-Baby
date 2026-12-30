@@ -1,0 +1,133 @@
+name: Build IG #2 IPA
+
+# Free build runner for the private repository N3moStudio/ig2-build.
+# The decrypted IPA, builder scripts, and combined IPA stay in the private
+# repository. This workflow reads and writes that repository with the
+# IG2_TOKEN secret (fine-grained token, Contents: Read and write on
+# N3moStudio/ig2-build only). No IPA or build artifact is uploaded here.
+#
+# One-time setup and steps: README.md in N3moStudio/ig2-build.
+# Run: Actions > Build IG #2 IPA > Run workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag in N3moStudio/ig2-build that holds the decrypted Instagram.ipa"
+        required: true
+        default: "ipa"
+      bundle_id:
+        description: "Bundle ID for the second app"
+        required: true
+        default: "com.n3mostudio.ig2"
+      display_name:
+        description: "Home screen name for the second app"
+        required: true
+        default: "Notes"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ig2-build
+  cancel-in-progress: false
+
+env:
+  PRIVATE_REPO: N3moStudio/ig2-build
+  DYLIB_URL: "https://github.com/N3moStudio/My-Secret-Lil-Insta-Baby/releases/download/dylib-latest/FakeCover.dylib"
+  DYLIB_SHA256: "017453c0a0bbab03083e87a743e27812deecbb726aab4a809c00988f99f71871"
+  BUNDLE_ID: ${{ inputs.bundle_id || 'com.n3mostudio.ig2' }}
+  DISPLAY_NAME: ${{ inputs.display_name || 'Notes' }}
+  TAG: ${{ inputs.tag || 'ipa' }}
+
+jobs:
+  inject:
+    name: Add FakeCover.dylib to the Instagram IPA
+    if: github.repository == 'N3moStudio/My-Secret-Lil-Insta-Baby'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check the IG2_TOKEN secret
+        env:
+          GH_TOKEN: ${{ secrets.IG2_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::error::Repository secret IG2_TOKEN is missing. Add a fine-grained token with Contents: Read and write on N3moStudio/ig2-build. See the README in N3moStudio/ig2-build."
+            exit 1
+          fi
+
+      - name: Check out the private builder
+        uses: actions/checkout@v4
+        with:
+          repository: N3moStudio/ig2-build
+          ref: main
+          token: ${{ secrets.IG2_TOKEN }}
+          path: builder
+          persist-credentials: false
+
+      - name: Download the decrypted IPA from the private release
+        env:
+          GH_TOKEN: ${{ secrets.IG2_TOKEN }}
+        run: |
+          set -euo pipefail
+          rm -rf work
+          mkdir -p work
+          gh release download "$TAG" --repo "$PRIVATE_REPO" --dir work
+          ls -lh work
+          IPA_COUNT="$(find work -maxdepth 1 -type f -iname '*.ipa' | wc -l)"
+          echo "IPA files found: $IPA_COUNT"
+          if [ "$IPA_COUNT" -ne 1 ]; then
+            echo "::error::Attach exactly one .ipa file (the decrypted Instagram IPA) to the '$TAG' release in $PRIVATE_REPO."
+            exit 1
+          fi
+
+      - name: Get FakeCover.dylib
+        run: |
+          set -euo pipefail
+          if [ -f work/FakeCover.dylib ]; then
+            echo "Using the FakeCover.dylib attached to the release."
+          else
+            curl -fL --retry 3 --retry-delay 2 -o work/FakeCover.dylib "$DYLIB_URL"
+            echo "$DYLIB_SHA256  work/FakeCover.dylib" | sha256sum -c -
+          fi
+          ls -lh work/FakeCover.dylib
+          file work/FakeCover.dylib
+
+      - name: Install LIEF
+        run: |
+          set -euo pipefail
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet --disable-pip-version-check lief
+          .venv/bin/python -c "import lief; print('LIEF', lief.__version__)"
+
+      - name: Inject dylib and set the new bundle ID
+        run: |
+          set -euo pipefail
+          IPA="$(find work -maxdepth 1 -type f -iname '*.ipa' | head -n 1)"
+          .venv/bin/python builder/inject_ipa.py "$IPA" work/FakeCover.dylib Instagram2-modded.ipa "$BUNDLE_ID" "$DISPLAY_NAME"
+          ls -lh Instagram2-modded.ipa
+          sha256sum Instagram2-modded.ipa | tee Instagram2-modded.ipa.sha256
+
+      - name: Publish Instagram2-modded.ipa to the private modded-latest release
+        env:
+          GH_TOKEN: ${{ secrets.IG2_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! gh release view modded-latest --repo "$PRIVATE_REPO" >/dev/null 2>&1; then
+            gh release create modded-latest --repo "$PRIVATE_REPO" \
+              --prerelease --latest=false --target main \
+              --title "IG #2 modded IPA (latest build)" \
+              --notes "Combined with FakeCover.dylib by the Build IG #2 IPA workflow. Download Instagram2-modded.ipa, then sign it in FlareStore. Bundle ID: $BUNDLE_ID. Display name: $DISPLAY_NAME. Keep this repository private."
+          fi
+          gh release upload modded-latest --repo "$PRIVATE_REPO" --clobber Instagram2-modded.ipa Instagram2-modded.ipa.sha256
+          {
+            echo "### Done"
+            echo "- Download \`Instagram2-modded.ipa\` from the private release: https://github.com/$PRIVATE_REPO/releases/tag/modded-latest"
+            echo "- Sign it in FlareStore with bundle ID \`$BUNDLE_ID\` and display name \`$DISPLAY_NAME\`."
+            echo "- Delete the decrypted IPA from the \`$TAG\` release in $PRIVATE_REPO when the build is done."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the downloaded files from the runner
+        if: always()
+        run: rm -rf work .venv Instagram2-modded.ipa Instagram2-modded.ipa.sha256
