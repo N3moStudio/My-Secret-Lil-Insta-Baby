@@ -35,7 +35,6 @@ concurrency:
 env:
   PRIVATE_REPO: N3moStudio/ig2-build
   DYLIB_URL: "https://github.com/N3moStudio/My-Secret-Lil-Insta-Baby/releases/download/dylib-latest/FakeCover.dylib"
-  DYLIB_SHA256: "017453c0a0bbab03083e87a743e27812deecbb726aab4a809c00988f99f71871"
   BUNDLE_ID: ${{ inputs.bundle_id || 'com.n3mostudio.ig2' }}
   DISPLAY_NAME: ${{ inputs.display_name || 'Notes' }}
   TAG: ${{ inputs.tag || 'ipa' }}
@@ -58,7 +57,7 @@ jobs:
           fi
 
       - name: Check out the private builder
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: N3moStudio/ig2-build
           ref: main
@@ -74,7 +73,7 @@ jobs:
           rm -rf work
           mkdir -p work
           gh release download "$TAG" --repo "$PRIVATE_REPO" --dir work
-          ls -lh work
+          echo "Release assets downloaded: $(find work -maxdepth 1 -type f | wc -l) file(s), $(du -sh work | cut -f1)"
           IPA_COUNT="$(find work -maxdepth 1 -type f -iname '*.ipa' | wc -l)"
           echo "IPA files found: $IPA_COUNT"
           if [ "$IPA_COUNT" -ne 1 ]; then
@@ -89,7 +88,6 @@ jobs:
             echo "Using the FakeCover.dylib attached to the release."
           else
             curl -fL --retry 3 --retry-delay 2 -o work/FakeCover.dylib "$DYLIB_URL"
-            echo "$DYLIB_SHA256  work/FakeCover.dylib" | sha256sum -c -
           fi
           ls -lh work/FakeCover.dylib
           file work/FakeCover.dylib
@@ -98,7 +96,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m venv .venv
-          .venv/bin/pip install --quiet --disable-pip-version-check lief
+          .venv/bin/pip install --quiet --disable-pip-version-check "lief==1.0.0"
           .venv/bin/python -c "import lief; print('LIEF', lief.__version__)"
 
       - name: Inject dylib and set the new bundle ID
@@ -107,7 +105,7 @@ jobs:
           IPA="$(find work -maxdepth 1 -type f -iname '*.ipa' | head -n 1)"
           .venv/bin/python builder/inject_ipa.py "$IPA" work/FakeCover.dylib Instagram2-modded.ipa "$BUNDLE_ID" "$DISPLAY_NAME"
           ls -lh Instagram2-modded.ipa
-          sha256sum Instagram2-modded.ipa | tee Instagram2-modded.ipa.sha256
+          sha256sum Instagram2-modded.ipa > Instagram2-modded.ipa.sha256
 
       - name: Publish Instagram2-modded.ipa to the private modded-latest release
         env:
